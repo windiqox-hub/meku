@@ -42,69 +42,6 @@ local function trackConn(conn)
     return conn
 end
 
-local running = true
-
--- ---------- Auto-hide game "Tablet / Phone" selector ----------
-local function isDevicePromptGui(gui)
-    if not gui or not gui:IsA("ScreenGui") then return false end
-    if gui.Name == "MekuFarmUI" then return false end
-
-    local hasTablet = false
-    local hasPhone = false
-
-    for _, desc in ipairs(gui:GetDescendants()) do
-        local nameLow = string.lower(desc.Name)
-        if string.find(nameLow, "tablet", 1, true) then
-            hasTablet = true
-        elseif string.find(nameLow, "phone", 1, true) then
-            hasPhone = true
-        end
-
-        if desc:IsA("TextLabel") or desc:IsA("TextButton") then
-            local txtLow = string.lower(tostring(desc.Text or ""))
-            if string.find(txtLow, "tablet", 1, true) then
-                hasTablet = true
-            elseif string.find(txtLow, "phone", 1, true) then
-                hasPhone = true
-            end
-        end
-
-        if hasTablet and hasPhone then
-            return true
-        end
-    end
-
-    return false
-end
-
-local function scanDevicePrompts()
-    for _, child in ipairs(PlayerGui:GetChildren()) do
-        if isDevicePromptGui(child) then
-            pcall(function()
-                child.Enabled = false
-            end)
-        end
-    end
-end
-
-trackConn(PlayerGui.DescendantAdded:Connect(function(desc)
-    if not running then return end
-    local rootGui = desc:FindFirstAncestorOfClass("ScreenGui")
-    if rootGui and isDevicePromptGui(rootGui) then
-        pcall(function()
-            rootGui.Enabled = false
-        end)
-    end
-end))
-
-task.spawn(function()
-    for _ = 1, 15 do
-        if not running then break end
-        scanDevicePrompts()
-        task.wait(1)
-    end
-end)
-
 -- ---------- Auto-queue for server hop / reconnect ----------
 local queueTeleport = (type(queue_on_teleport) == "function" and queue_on_teleport)
     or (syn and type(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
@@ -124,7 +61,10 @@ end
 
 armAutoQueue()
 trackConn(lp.OnTeleport:Connect(function(state)
-    if state == Enum.TeleportState.Failed or state == Enum.TeleportState.Started then
+    if state == Enum.TeleportState.Failed then
+        queuedOnce = false
+        armAutoQueue()
+    elseif state == Enum.TeleportState.Started then
         queuedOnce = false
         armAutoQueue()
     end
@@ -184,6 +124,7 @@ end
 -- ---------- Auto Reconnect + ServerHop при ошибке ----------
 local autoReconnectOn = true
 local reconnecting = false
+local running = true
 
 local function doServerHop()
     queuedOnce = false
@@ -771,7 +712,7 @@ task.spawn(function()
     end
 end)
 
--- ---------- UI (PC + Mobile adaptive, starts closed to button) ----------
+-- ---------- UI (PC + Mobile adaptive) ----------
 local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 
 local screenGui = Instance.new("ScreenGui")
@@ -857,7 +798,6 @@ win.Position = UDim2.fromScale(0.5, 0.5)
 win.AnchorPoint = Vector2.new(0.5, 0.5)
 win.BackgroundColor3 = C.bg
 win.BorderSizePixel = 0
-win.Visible = false
 corner(win, 12)
 stroke(win, C.border, 1)
 win.Parent = screenGui
@@ -1322,7 +1262,7 @@ floatBtn.Parent = screenGui
 
 makeDraggable(floatBtn, floatBtn)
 
-local floatShown = false
+local floatShown = true
 trackConn(floatBtn.Activated:Connect(function()
     floatShown = not floatShown
     win.Visible = floatShown
@@ -1364,4 +1304,4 @@ if type(getgenv) == "function" then
     }
 end
 
-print("[MekuFarm] Загружен. Меню свёрнуто в кнопку 'Meku'.")
+print("[MekuFarm] Загружен.")
