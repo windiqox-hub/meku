@@ -1,8 +1,8 @@
 --[[
-  Meku Autofarm (loadstring + auto-queue on server hop / reconnect + Heat Optimizer)
+  Meku Autofarm (loadstring + AutoReconnect + Heat Optimizer + PC/Mobile UI)
 --]]
 
-local SCRIPT_URL = "https://raw.githubusercontent.com/windiqox-hub/meku/refs/heads/main/load"
+local SCRIPT_URL = "ВСТАВЬ_СЮДА_ПРЯМУЮ_RAW_ССЫЛКУ"
 
 -- ---------- Services & Player ----------
 local Players = game:GetService("Players")
@@ -61,12 +61,6 @@ trackConn(lp.OnTeleport:Connect(function()
     queuedOnce = false
     armAutoQueue()
 end))
-trackConn(GuiService.ErrorMessageChanged:Connect(function(msg)
-    if msg and msg ~= "" then
-        queuedOnce = false
-        armAutoQueue()
-    end
-end))
 
 -- ---------- Persistence (writefile/readfile) ----------
 local SAVE_FILE = "MekuFarm.json"
@@ -118,6 +112,62 @@ local function setDropdown(key, val)
     STATE.dropdowns[key] = val
     saveState(STATE)
 end
+
+-- ---------- Auto Reconnect (при ошибке / кике / вылете) ----------
+local autoReconnectOn = true
+local reconnecting = false
+
+local function tryReconnect()
+    if not autoReconnectOn or reconnecting then return end
+    reconnecting = true
+
+    queuedOnce = false
+    armAutoQueue()
+
+    task.wait(1.5)
+    local placeId = game.PlaceId
+    local jobId = game.JobId
+
+    local ok = pcall(function()
+        if jobId and jobId ~= "" then
+            TeleportService:TeleportToPlaceInstance(placeId, jobId, lp)
+        else
+            TeleportService:Teleport(placeId, lp)
+        end
+    end)
+
+    if not ok then
+        task.wait(2)
+        pcall(function()
+            TeleportService:Teleport(placeId, lp)
+        end)
+    end
+
+    task.delay(5, function()
+        reconnecting = false
+    end)
+end
+
+task.spawn(function()
+    local ok, coreGui = pcall(function() return game:GetService("CoreGui") end)
+    if not ok or not coreGui then return end
+
+    local promptGui = coreGui:FindFirstChild("RobloxPromptGui")
+    local overlay = promptGui and promptGui:FindFirstChild("promptOverlay")
+    if not overlay then return end
+
+    trackConn(overlay.ChildAdded:Connect(function(child)
+        if child.Name == "ErrorPrompt" then
+            tryReconnect()
+        end
+    end))
+end)
+
+trackConn(GuiService.ErrorMessageChanged:Connect(function(msg)
+    if msg and msg ~= "" then
+        tryReconnect()
+    end
+end))
 
 -- ---------- Heat / FPS Optimizer ----------
 local heatOpt = false
@@ -716,7 +766,7 @@ local function makeDraggable(dragHandle, targetFrame)
     end))
 
     trackConn(dragHandle.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch then
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
             dragInput = input
         end
     end))
@@ -743,7 +793,7 @@ end
 
 local win = Instance.new("Frame")
 win.Name = "MekuFarmWin"
-win.Size = isTouch and UDim2.fromScale(0.88, 0.78) or UDim2.fromOffset(440, 520)
+win.Size = isTouch and UDim2.fromScale(0.88, 0.78) or UDim2.fromOffset(440, 540)
 win.Position = UDim2.fromScale(0.5, 0.5)
 win.AnchorPoint = Vector2.new(0.5, 0.5)
 win.BackgroundColor3 = C.bg
@@ -754,7 +804,7 @@ win.Parent = screenGui
 
 local sizeConstraint = Instance.new("UISizeConstraint")
 sizeConstraint.MinSize = Vector2.new(300, 320)
-sizeConstraint.MaxSize = Vector2.new(640, 700)
+sizeConstraint.MaxSize = Vector2.new(640, 720)
 sizeConstraint.Parent = win
 
 local titleBar = Instance.new("Frame")
@@ -1185,7 +1235,10 @@ local applyHeat = makeToggle(sOpt, "Heat Optimizer (30 FPS / Low GFX)", "heat_op
     setHeatOptimizer(v)
 end)
 
-local sUtil = section("Утилиты", "Авто-запуск при серверхопе/реконнекте")
+local sUtil = section("Утилиты", "Авто-перезаход и очередь при серверхопе")
+local applyReconnect = makeToggle(sUtil, "Auto Reconnect (при ошибке)", "auto_reconnect", true, function(v)
+    autoReconnectOn = v
+end)
 makeButton(sUtil, "Сброс прогресса фарма", function()
     table.clear(tpCache)
     resetFarm()
@@ -1245,9 +1298,10 @@ if type(getgenv) == "function" then
         setTP = function(v) applyTp(v, true) end,
         setSpeed = function(v) applySpeed(v, true) end,
         setHeatOpt = function(v) applyHeat(v, true) end,
+        setAutoReconnect = function(v) applyReconnect(v, true) end,
         reset = resetFarm,
         isRunning = function() return farmOn end,
     }
 end
 
-print("[MekuFarm] Загружен (loadstring + AutoQueue + HeatOptimizer).")
+print("[MekuFarm] Загружен (AutoReconnect + HeatOptimizer + PC/Mobile UI).")
