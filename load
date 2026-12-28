@@ -112,7 +112,6 @@ local function setDropdown(key, val)
     STATE.dropdowns[key] = val
     saveState(STATE)
 end
-
 -- ---------- Auto Reconnect + ServerHop при ошибке ----------
 local autoReconnectOn = true
 local reconnecting = false
