@@ -1,5 +1,5 @@
 --[[
-  Meku Autofarm (loadstring + AutoReconnect + Heat Optimizer + PC/Mobile UI)
+  Meku Autofarm (loadstring + AutoReconnect/ServerHop + Heat Optimizer + PC/Mobile UI)
 --]]
 
 local SCRIPT_URL = "https://raw.githubusercontent.com/windiqox-hub/meku/refs/heads/main/load"
@@ -20,12 +20,15 @@ if not game:IsLoaded() then
     game.Loaded:Wait()
 end
 
-local lp = Players.LocalPlayer or Players.PlayerAdded:Wait()
+local lp = Players.LocalPlayer
+if not lp then
+    lp = Players.PlayerAdded:Wait()
+end
 local PlayerGui = lp:WaitForChild("PlayerGui")
 
 -- ---------- Duplicate protection & cleanup ----------
 if type(getgenv) == "function" then
-    if getgenv().MekuFarmCleanup then
+    if type(getgenv().MekuFarmCleanup) == "function" then
         pcall(getgenv().MekuFarmCleanup)
     end
     getgenv().MekuFarmLoaded = true
@@ -48,8 +51,8 @@ local queueTeleport = (type(queue_on_teleport) == "function" and queue_on_telepo
 local queuedOnce = false
 local function armAutoQueue()
     if not queueTeleport or queuedOnce then return end
-    if not SCRIPT_URL or SCRIPT_URL == "" or string.find(SCRIPT_URL, "ВСТАВЬ_СЮДА", 1, true) then return end
-    local bootLine = ('loadstring(game:HttpGet("%s", true))()'):format(SCRIPT_URL)
+    if not SCRIPT_URL or SCRIPT_URL == "" then return end
+    local bootLine = ('task.wait(1); loadstring(game:HttpGet("%s", true))()'):format(SCRIPT_URL)
     pcall(function()
         queueTeleport(bootLine)
         queuedOnce = true
@@ -57,9 +60,14 @@ local function armAutoQueue()
 end
 
 armAutoQueue()
-trackConn(lp.OnTeleport:Connect(function()
-    queuedOnce = false
-    armAutoQueue()
+trackConn(lp.OnTeleport:Connect(function(state)
+    if state == Enum.TeleportState.Failed then
+        queuedOnce = false
+        armAutoQueue()
+    elseif state == Enum.TeleportState.Started then
+        queuedOnce = false
+        armAutoQueue()
+    end
 end))
 
 -- ---------- Persistence (writefile/readfile) ----------
@@ -112,9 +120,11 @@ local function setDropdown(key, val)
     STATE.dropdowns[key] = val
     saveState(STATE)
 end
+
 -- ---------- Auto Reconnect + ServerHop при ошибке ----------
 local autoReconnectOn = true
 local reconnecting = false
+local running = true
 
 local function doServerHop()
     queuedOnce = false
@@ -125,7 +135,7 @@ local function doServerHop()
 end
 
 local function tryReconnect()
-    if not autoReconnectOn or reconnecting then return end
+    if not running or not autoReconnectOn or reconnecting then return end
     reconnecting = true
 
     task.spawn(function()
@@ -144,7 +154,7 @@ local function tryReconnect()
         end)
 
         for _ = 1, 15 do
-            if not autoReconnectOn or teleportStarted then break end
+            if not running or not autoReconnectOn or teleportStarted then break end
             doServerHop()
             task.wait(2.5)
         end
@@ -153,28 +163,6 @@ local function tryReconnect()
         reconnecting = false
     end)
 end
-
-task.spawn(function()
-    local ok, coreGui = pcall(function() return game:GetService("CoreGui") end)
-    if not ok or not coreGui then return end
-
-    local promptGui = coreGui:FindFirstChild("RobloxPromptGui")
-    local overlay = promptGui and promptGui:FindFirstChild("promptOverlay")
-    if not overlay then return end
-
-    trackConn(overlay.ChildAdded:Connect(function(child)
-        if child.Name == "ErrorPrompt" then
-            tryReconnect()
-        end
-    end))
-end)
-
-trackConn(GuiService.ErrorMessageChanged:Connect(function(msg)
-    if msg and msg ~= "" then
-        tryReconnect()
-    end
-end))
-end)
 
 trackConn(GuiService.ErrorMessageChanged:Connect(function(msg)
     if msg and msg ~= "" then
@@ -607,7 +595,6 @@ trackConn(lp.CharacterAdded:Connect(function()
 end))
 
 -- ---------- Main farm loop ----------
-local running = true
 trackConn(RunService.Stepped:Connect(function(_, dt)
     if not running or not farmOn then return end
     if not canFarm() then
@@ -1317,4 +1304,4 @@ if type(getgenv) == "function" then
     }
 end
 
-print("[MekuFarm] Загружен (AutoReconnect + HeatOptimizer + PC/Mobile UI).")
+print("[MekuFarm] Загружен.")
