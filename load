@@ -113,37 +113,44 @@ local function setDropdown(key, val)
     saveState(STATE)
 end
 
--- ---------- Auto Reconnect (при ошибке / кике / вылете) ----------
+-- ---------- Auto Reconnect + ServerHop при ошибке ----------
 local autoReconnectOn = true
 local reconnecting = false
+
+local function doServerHop()
+    queuedOnce = false
+    armAutoQueue()
+    pcall(function()
+        TeleportService:Teleport(game.PlaceId, lp)
+    end)
+end
 
 local function tryReconnect()
     if not autoReconnectOn or reconnecting then return end
     reconnecting = true
 
-    queuedOnce = false
-    armAutoQueue()
+    task.spawn(function()
+        task.wait(1)
+        local teleportStarted = false
 
-    task.wait(1.5)
-    local placeId = game.PlaceId
-    local jobId = game.JobId
-
-    local ok = pcall(function()
-        if jobId and jobId ~= "" then
-            TeleportService:TeleportToPlaceInstance(placeId, jobId, lp)
-        else
-            TeleportService:Teleport(placeId, lp)
-        end
-    end)
-
-    if not ok then
-        task.wait(2)
-        pcall(function()
-            TeleportService:Teleport(placeId, lp)
+        local hopConn = lp.OnTeleport:Connect(function(state)
+            if state == Enum.TeleportState.Started or state == Enum.TeleportState.InProgress then
+                teleportStarted = true
+            elseif state == Enum.TeleportState.Failed then
+                queuedOnce = false
+                armAutoQueue()
+                task.wait(1.5)
+                doServerHop()
+            end
         end)
-    end
 
-    task.delay(5, function()
+        for _ = 1, 15 do
+            if not autoReconnectOn or teleportStarted then break end
+            doServerHop()
+            task.wait(2.5)
+        end
+
+        pcall(function() hopConn:Disconnect() end)
         reconnecting = false
     end)
 end
@@ -161,6 +168,13 @@ task.spawn(function()
             tryReconnect()
         end
     end))
+end)
+
+trackConn(GuiService.ErrorMessageChanged:Connect(function(msg)
+    if msg and msg ~= "" then
+        tryReconnect()
+    end
+end))
 end)
 
 trackConn(GuiService.ErrorMessageChanged:Connect(function(msg)
