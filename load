@@ -2,7 +2,7 @@
   Meku Autofarm (loadstring + auto-queue on server hop / reconnect + Heat Optimizer)
 --]]
 
-local SCRIPT_URL = "ВСТАВЬ_СЮДА_ПРЯМУЮ_RAW_ССЫЛКУ"
+local SCRIPT_URL = "https://raw.githubusercontent.com/windiqox-hub/meku/refs/heads/main/load"
 
 -- ---------- Services & Player ----------
 local Players = game:GetService("Players")
